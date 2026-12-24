@@ -1,0 +1,102 @@
+// What a player is doing right now, kept up to date on one stream per player. A client follows it
+// to know which screen to show, also after a restart.
+syntax = "proto3";
+
+package shuftle.gameflow.v1alpha1;
+
+import "google/protobuf/duration.proto";
+import "shuftle/matchmaking/v1alpha1/matchmaking.proto";
+import "shuftle/table/v1alpha1/game.proto";
+import "shuftle/table/v1alpha1/seating.proto";
+import "shuftle/table/v1alpha1/table_service.proto";
+
+// Tells players what they are doing.
+service GameflowService {
+  // Streams the caller's gameflow: the current one first, then every change. While the stream is
+  // open the player is connected: joining a queue requires it, and closing it leaves the queue.
+  rpc WatchGameflow(WatchGameflowRequest) returns (stream WatchGameflowResponse);
+}
+
+// Empty: the player is the caller.
+message WatchGameflowRequest {}
+
+// One message of the stream.
+message WatchGameflowResponse {
+  // What the message carries.
+  oneof kind {
+    // The caller's gameflow, replacing the previous one.
+    Gameflow gameflow = 1;
+    // Keeps the stream alive.
+    Heartbeat heartbeat = 2;
+  }
+}
+
+// Keeps the stream alive through idle timeouts. Sent on a documented interval.
+message Heartbeat {}
+
+// Where the player is. A player is in one phase at a time.
+message Gameflow {
+  // The phase. Always set.
+  oneof phase {
+    // Neither queued nor at a table.
+    Idle idle = 1;
+    // Waiting in a queue.
+    Queued queued = 2;
+    // A match awaits the players' answers. Going back to Queued means another player did not
+    // accept; the player keeps its place in the queue.
+    MatchProposed match_proposed = 3;
+    // Seated in a game that is not over.
+    InGame in_game = 4;
+    // Left a game that is not over: the player can rejoin it, and cannot queue until it ends.
+    LeftGame left_game = 5;
+  }
+}
+
+// Neither queued nor at a table.
+message Idle {
+  // How long the player cannot join a queue for, after declining or missing matches or leaving
+  // games, measured when sent. Unset when the player can join.
+  google.protobuf.Duration queue_lockout = 1;
+}
+
+// Waiting in a queue.
+message Queued {
+  // The game and rules queued for.
+  shuftle.table.v1alpha1.Config config = 1;
+}
+
+// Enough players are queued: each must accept within the given time. Not answering in time
+// declines.
+message MatchProposed {
+  // The proposal to accept or decline.
+  shuftle.matchmaking.v1alpha1.ProposalId proposal_id = 1;
+  // The time left to answer, measured when sent.
+  google.protobuf.Duration time_to_answer = 2;
+  // Players who have accepted.
+  uint32 accepted = 3;
+  // Players the match needs.
+  uint32 needed = 4;
+}
+
+// Seated in a game that is not over.
+message InGame {
+  // The table to subscribe to.
+  shuftle.table.v1alpha1.TableId table_id = 1;
+  // The seat the player holds.
+  shuftle.table.v1alpha1.Seat seat = 2;
+  // The game, rules and time control.
+  shuftle.table.v1alpha1.Config config = 3;
+  // Set once a partner has left: the time until the player may leave without penalty, measured
+  // when sent. Zero means now.
+  google.protobuf.Duration time_until_free_leave = 4;
+}
+
+// Left a game that is not over.
+message LeftGame {
+  // The table to rejoin.
+  shuftle.table.v1alpha1.TableId table_id = 1;
+  // The seat the player holds.
+  shuftle.table.v1alpha1.Seat seat = 2;
+  // The game, rules and time control.
+  shuftle.table.v1alpha1.Config config = 3;
+}

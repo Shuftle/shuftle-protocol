@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package shuftle.table.v1alpha1;
 
+import "google/protobuf/duration.proto";
 import "shuftle/player/v1alpha1/player.proto";
 import "shuftle/tressette/v1alpha1/seats.proto";
 
@@ -21,15 +22,30 @@ message SeatedPlayer {
   Presence presence = 3;
 }
 
-// Whether a seated player is connected to the table.
-enum Presence {
-  // Unset. Never valid.
-  PRESENCE_UNSPECIFIED = 0;
-  // The player is subscribed to the table.
-  PRESENCE_CONNECTED = 1;
-  // The seat waits for its player to come back.
-  PRESENCE_DISCONNECTED = 2;
+// Whether a seated player is at the table.
+message Presence {
+  // The player's state. Always set.
+  oneof kind {
+    // The player's gameflow stream is open.
+    Connected connected = 1;
+    // The seat waits for its player to come back.
+    Disconnected disconnected = 2;
+    // The player left: a bot plays the seat until the player rejoins.
+    Left left = 3;
+  }
 }
+
+// The player is connected.
+message Connected {}
+
+// The player lost the connection.
+message Disconnected {
+  // The time left to come back before counting as having left, measured when sent.
+  google.protobuf.Duration grace_left = 1;
+}
+
+// The player left the game.
+message Left {}
 
 // A seat at the table, in the game played at it.
 message Seat {

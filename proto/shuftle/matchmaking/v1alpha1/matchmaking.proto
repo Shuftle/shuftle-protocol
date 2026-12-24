@@ -1,25 +1,26 @@
 // Public queue: a player asks for a table of a given game and rules, is offered a match when
-// enough players are queued, and gets a table once every player accepts.
+// enough players are queued, and gets a table once every player accepts. The outcome of every
+// call arrives on the caller's gameflow stream.
 syntax = "proto3";
 
 package shuftle.matchmaking.v1alpha1;
 
-import "google/protobuf/duration.proto";
 import "shuftle/table/v1alpha1/game.proto";
-import "shuftle/table/v1alpha1/seating.proto";
-import "shuftle/table/v1alpha1/table_service.proto";
 
 // Matches queued players into tables.
 service MatchmakingService {
-  // Joins the public queue for a game and its rules. The stream ends after the match is found,
-  // after the player declines or fails to answer a proposed match, or when the client ends it;
-  // each of these leaves the queue.
-  rpc Enqueue(EnqueueRequest) returns (stream EnqueueResponse);
-  // Accepts a proposed match. Fails with FAILED_PRECONDITION when the proposal is no longer
-  // open.
+  // Joins the public queue for a game and its rules. Succeeds without effect when the caller is
+  // already queued for them. Fails with FAILED_PRECONDITION when the caller has no open gameflow
+  // stream, is queued for something else, is seated in a game that is not over, or is locked out
+  // of queuing.
+  rpc Enqueue(EnqueueRequest) returns (EnqueueResponse);
+  // Leaves the queue. Succeeds without effect when the caller is not queued.
+  rpc LeaveQueue(LeaveQueueRequest) returns (LeaveQueueResponse);
+  // Accepts a proposed match. Accepting again succeeds without effect. Fails with
+  // FAILED_PRECONDITION when the proposal is no longer open.
   rpc AcceptMatch(AcceptMatchRequest) returns (AcceptMatchResponse);
-  // Declines a proposed match and leaves the queue. Fails with FAILED_PRECONDITION when the
-  // proposal is no longer open.
+  // Declines a proposed match and leaves the queue. Declining again succeeds without effect.
+  // Fails with FAILED_PRECONDITION when the proposal is no longer open.
   rpc DeclineMatch(DeclineMatchRequest) returns (DeclineMatchResponse);
 }
 
@@ -29,29 +30,14 @@ message EnqueueRequest {
   shuftle.table.v1alpha1.Config config = 1;
 }
 
-// Queued first. Once enough players are queued: MatchProposed, then Acceptances after each
-// acceptance, then MatchFound when every player has accepted, or ProposalCancelled when another
-// player declined or did not answer in time.
-message EnqueueResponse {
-  // One message of the stream.
-  oneof kind {
-    // The player is in the queue.
-    Queued queued = 1;
-    // A table formed with the player at it.
-    MatchFound match_found = 2;
-    // Keeps the stream alive.
-    Heartbeat heartbeat = 3;
-    // A match awaits the player's answer.
-    MatchProposed match_proposed = 4;
-    // How many players have accepted so far.
-    Acceptances acceptances = 5;
-    // The proposed match will not happen.
-    ProposalCancelled proposal_cancelled = 6;
-  }
-}
+// Empty: the queue shows on the gameflow stream.
+message EnqueueResponse {}
 
-// The player is in the queue.
-message Queued {}
+// Leaves the queue the caller is in.
+message LeaveQueueRequest {}
+
+// Empty: the outcome shows on the gameflow stream.
+message LeaveQueueResponse {}
 
 // Identifies a proposed match.
 message ProposalId {
@@ -59,45 +45,13 @@ message ProposalId {
   string value = 1;
 }
 
-// Enough players are queued: each must accept within the given time. Not answering in time
-// declines.
-message MatchProposed {
-  // The proposal to accept or decline.
-  ProposalId proposal_id = 1;
-  // The time left to answer, measured when sent.
-  google.protobuf.Duration time_to_answer = 2;
-}
-
-// How many players have accepted the proposed match, out of the players it needs.
-message Acceptances {
-  // Players who have accepted.
-  uint32 accepted = 1;
-  // Players the match needs.
-  uint32 needed = 2;
-}
-
-// Another player declined or did not answer in time. The player is back in the queue, in the
-// place it held before the proposal.
-message ProposalCancelled {}
-
-// Every player accepted: a table formed with the player at it.
-message MatchFound {
-  // The table to subscribe to.
-  shuftle.table.v1alpha1.TableId table_id = 1;
-  // The seat the player holds.
-  shuftle.table.v1alpha1.Seat seat = 2;
-}
-
-// Keeps the stream alive through idle timeouts. Sent on a documented interval.
-message Heartbeat {}
-
 // Accepts a proposed match.
 message AcceptMatchRequest {
   // The proposal to accept.
   ProposalId proposal_id = 1;
 }
 
-// Empty: the outcome arrives on the queue stream.
+// Empty: the outcome shows on the gameflow stream.
 message AcceptMatchResponse {}
 
 // Declines a proposed match.
@@ -106,5 +60,5 @@ message DeclineMatchRequest {
   ProposalId proposal_id = 1;
 }
 
-// Empty: the queue stream ends.
+// Empty: the outcome shows on the gameflow stream.
 message DeclineMatchResponse {}
