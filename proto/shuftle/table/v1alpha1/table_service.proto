@@ -19,13 +19,13 @@ service TableService {
   // Takes an action at the table, on the caller's seat. Fails with FAILED_PRECONDITION when the
   // action breaks the rules or the game is not waiting on the seat; the status message says why.
   rpc Act(ActRequest) returns (ActResponse);
-  // Gives up the game on the caller's seat, at any point. What that means is up to the game: in
-  // tressette the seat's team loses. Fails with FAILED_PRECONDITION when the game is over or the
-  // seat already forfeited.
-  rpc Forfeit(ForfeitRequest) returns (ForfeitResponse);
-  // Lists the tables where the caller holds a seat in a game that is not over, so a returning
-  // player can rejoin them.
-  rpc ListActiveTables(ListActiveTablesRequest) returns (ListActiveTablesResponse);
+  // Leaves the game, at any point: a bot plays the caller's seat until the caller rejoins. A team
+  // whose players have all left forfeits. Succeeds without effect when the caller has already
+  // left. Fails with FAILED_PRECONDITION when the game is over.
+  rpc LeaveTable(LeaveTableRequest) returns (LeaveTableResponse);
+  // Takes the caller's seat back from the bot. Succeeds without effect when the caller has not
+  // left. Fails with FAILED_PRECONDITION when the game is over.
+  rpc RejoinTable(RejoinTableRequest) returns (RejoinTableResponse);
 }
 
 // Identifies a table.
@@ -38,8 +38,9 @@ message TableId {
 message SubscribeRequest {
   // The table to subscribe to.
   TableId table_id = 1;
-  // The number of the last step the client has seen. 0 for a client that has seen nothing: the
-  // stream then starts with a snapshot.
+  // The number of the last step the client has seen. 0 for a client that has seen nothing, or
+  // wants to start over: the stream then starts with a snapshot. A number past the table's last
+  // step fails with INVALID_ARGUMENT.
   uint64 since_step = 2;
 }
 
@@ -55,12 +56,10 @@ message SubscribeResponse {
     Snapshot snapshot = 1;
     // A step of the game.
     Step step = 2;
-    // Keeps the stream alive.
-    Heartbeat heartbeat = 3;
     // Who sits where, replacing the previous seating.
-    Seating seating = 4;
+    Seating seating = 3;
     // The time left, replacing the previous clock.
-    Clock clock = 5;
+    Clock clock = 4;
   }
 }
 
@@ -80,16 +79,13 @@ message Step {
   Update update = 2;
 }
 
-// Keeps the stream alive through idle timeouts. Sent on a documented interval.
-message Heartbeat {}
-
 // An action on the caller's seat.
 message ActRequest {
   // The table to act at.
   TableId table_id = 1;
   // The number of the last step the client has seen. When the table has moved on, the call
-  // fails with ABORTED: the client catches up on the stream and decides again. A retry or a
-  // stale request never applies twice.
+  // fails with ABORTED: the client catches up on the stream and decides again. Retrying an
+  // action the table already took from this step succeeds without applying it again.
   uint64 step_no = 2;
   // The action to take.
   Action action = 3;
@@ -98,37 +94,20 @@ message ActRequest {
 // Empty: the resulting step arrives on the subscribe stream.
 message ActResponse {}
 
-// A forfeit of the caller's seat.
-message ForfeitRequest {
-  // The table to forfeit at.
+// Leaves the game on the caller's seat.
+message LeaveTableRequest {
+  // The table to leave.
   TableId table_id = 1;
 }
 
-// Empty: the resulting step arrives on the subscribe stream.
-message ForfeitResponse {}
+// Empty: the change arrives on the subscribe and gameflow streams.
+message LeaveTableResponse {}
 
-// Asks for one page of the caller's active tables.
-message ListActiveTablesRequest {
-  // The maximum number of tables to return. The server may return fewer; 0 lets it choose.
-  int32 page_size = 1;
-  // The next_page_token of the previous response, or empty for the first page.
-  string page_token = 2;
-}
-
-// One page of the caller's active tables.
-message ListActiveTablesResponse {
-  // The tables on this page.
-  repeated ActiveTable tables = 1;
-  // Pass as page_token to get the next page. Empty on the last page.
-  string next_page_token = 2;
-}
-
-// A table where the caller holds a seat in a game that is not over.
-message ActiveTable {
-  // The table, to subscribe to when rejoining.
+// Takes the caller's seat back.
+message RejoinTableRequest {
+  // The table to rejoin.
   TableId table_id = 1;
-  // The seat the caller holds.
-  Seat seat = 2;
-  // The game, rules and time control.
-  Config config = 3;
 }
+
+// Empty: the change arrives on the subscribe and gameflow streams.
+message RejoinTableResponse {}
