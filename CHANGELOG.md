@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.0](https://github.com/Shuftle/shuftle-protocol/compare/v0.2.0...v0.3.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* add gameflow and table leaving ([#5](https://github.com/Shuftle/shuftle-protocol/issues/5))
+
+### Features
+
+* add gameflow and table leaving ([#5](https://github.com/Shuftle/shuftle-protocol/issues/5)) ([64d18cc](https://github.com/Shuftle/shuftle-protocol/commit/64d18ccb4f2183ddc3ea168560f539a9d40ed5d9))
+
 ## [0.2.0](https://github.com/Shuftle/shuftle-protocol/compare/v0.1.0...v0.2.0) (2026-11-28)
 
 
